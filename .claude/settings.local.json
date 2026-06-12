@@ -14,7 +14,10 @@
       "PowerShell(git init)",
       "PowerShell(git add -A)",
       "PowerShell($candidates = @\\(\"$env:ProgramFiles\\\\Git\\\\cmd\\\\git.exe\", \"${env:ProgramFiles\\(x86\\)}\\\\Git\\\\cmd\\\\git.exe\", \"$env:LOCALAPPDATA\\\\Programs\\\\Git\\\\cmd\\\\git.exe\"\\); $found = $candidates | Where-Object { Test-Path $_ }; if \\($found\\) { $found } else { Write-Host 'GIT NOT INSTALLED' })",
-      "PowerShell(winget install --id Git.Git -e --source winget --accept-package-agreements --accept-source-agreements --silent)"
+      "PowerShell(winget install --id Git.Git -e --source winget --accept-package-agreements --accept-source-agreements --silent)",
+      "PowerShell(& \"C:\\\\Program Files\\\\R\\\\R-4.6.0\\\\bin\\\\Rscript.exe\" -e \"for \\(f in c\\('app.R','global.R','ui.R','server.R','data_prep.R','scripts/Figures.R','scripts/prep_earthquakes.R'\\)\\) { tryCatch\\({ parse\\(file=f\\); cat\\('OK  ', f, '\\\\n'\\) }, error=function\\(e\\) cat\\('FAIL', f, ':', conditionMessage\\(e\\), '\\\\n'\\)\\) }; t <- system.time\\(suppressMessages\\(source\\('global.R'\\)\\)\\); cat\\('data load time:', round\\(t['elapsed'], 2\\), 's\\\\n'\\)\")",
+      "PowerShell(& \"C:\\\\Program Files\\\\R\\\\R-4.6.0\\\\bin\\\\Rscript.exe\" -e \"shiny::runApp\\('.', port = 4243, launch.browser = FALSE\\)\")",
+      "PowerShell($deadline = \\(Get-Date\\).AddSeconds\\(60\\); $html = $null; while \\(\\(Get-Date\\) -lt $deadline\\) { try { $html = \\(Invoke-WebRequest -Uri http://127.0.0.1:4243 -UseBasicParsing -TimeoutSec 5\\).Content; break } catch { Start-Sleep -Seconds 2 } }; if \\($html\\) { foreach \\($needle in 'toggle_land','priority_table','toggle_surge','Quezon City','disabled','styles.css'\\) { if \\($html -match [regex]::Escape\\($needle\\)\\) { Write-Host \"FOUND $needle\" } else { Write-Host \"MISSING $needle\" } } } else { Write-Host 'APP DID NOT RESPOND' })"
     ]
   }
 }

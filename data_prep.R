@@ -36,20 +36,15 @@ flood_raw$flood_risk_score <- round(
   rescale_0_100(flood_raw$flood_depth_class * flood_raw$period_weight), 1
 )
 
-# ── Heatmap flood markers (one per flood row, use centroid) ─
-hmap_lat   <- flood_raw$centroid_lat_approx
-hmap_lon   <- flood_raw$centroid_lon_approx
+# ── Heatmap flood zones (one bbox rectangle per flood row) ─
 hmap_risk  <- flood_raw$flood_risk_score
 hmap_names <- flood_raw$flood_depth_description
 hmap_col   <- risk_color(hmap_risk)
 n_critical <- sum(hmap_risk > 70)
 n_moderate <- sum(hmap_risk > 40 & hmap_risk <= 70)
 
-# ── Landslide heatmap markers (3 zones: Low/Medium/High class) ─
-land_lat <- land_raw$centroid_lat_approx
-land_lon <- land_raw$centroid_lon_approx
+# ── Landslide heatmap zones (3 bbox rectangles: Low/Medium/High class) ─
 land_col <- c("#2dc653", "#f4a261", "#e63946")[land_raw$hazard_class]
-land_rad <- 6 + 3 * land_raw$hazard_class
 
 # ── Earthquake markers (filtering lives in scripts/prep_earthquakes.R) ─
 eq_lat <- eq_top$latitude
@@ -173,10 +168,7 @@ surge_raw$surge_risk_score <- round(
   rescale_0_100(surge_raw$hazard_class * surge_raw$advisory_weight), 1
 )
 
-surge_lat <- surge_raw$centroid_lat_approx
-surge_lon <- surge_raw$centroid_lon_approx
 surge_col <- c("#2dc653", "#f4a261", "#e63946")[surge_raw$hazard_class]
-surge_rad <- 6 + 2.5 * surge_raw$advisory_num
 
 # ── KPI values from real data ───────────────────────────────
 # (evac_centers / evac_capacity are defined with the evacuation center data below)
@@ -382,10 +374,17 @@ route_desc_vec <- c(
   "Via Pasong Tamo → EDSA → North Ave.",
   "Via Bagong Silangan Rd. → Batasan Hills Ave."
 )
+# Origin coords from the known barangay centroids (NA if unmapped — the map
+# polyline is skipped for those); destination coords from the assigned center.
+route_origin_idx <- match(route_bgys, bgy_coords$barangay)
 evac_routes <- setNames(
   lapply(seq_along(route_bgys), function(i)
     list(origin = route_bgys[i], dest = route_dest[i],
-         time = route_time[i], desc = route_desc_vec[i])),
+         time = route_time[i], desc = route_desc_vec[i],
+         origin_lat = bgy_coords$lat[route_origin_idx[i]],
+         origin_lon = bgy_coords$lon[route_origin_idx[i]],
+         dest_lat   = ec_lat[route_dest_idx[i]],
+         dest_lon   = ec_lon[route_dest_idx[i]])),
   route_bgys
 )
 
@@ -453,9 +452,11 @@ gauge_html <- paste0(
 )
 
 # ── Alert card builder ───────────────────────────────────────
-make_alert_card <- function(alert, idx) {
+# idx must be the alert's position in the master `alerts` list (stable across
+# severity filters) so ack button ids always refer to the same alert.
+make_alert_card <- function(alert, idx, acked = FALSE) {
   sev_lower <- tolower(alert$sev)
-  div(class = paste0("alert-card alert-card-", sev_lower),
+  div(class = paste0("alert-card alert-card-", sev_lower, if (acked) " alert-card-acked"),
     div(class = "alert-body",
       div(style = "display:flex;align-items:center;gap:10px;margin-bottom:6px;",
         span(class = paste0("alert-badge badge-", sev_lower), alert$sev),
@@ -467,6 +468,10 @@ make_alert_card <- function(alert, idx) {
         span(class = "alert-time", alert$time)
       )
     ),
-    actionButton(paste0("ack_", idx), "ACKNOWLEDGE", class = "ack-btn")
+    if (acked) {
+      span(class = "ack-done-tag", HTML("&#10003;&nbsp;ACKNOWLEDGED"))
+    } else {
+      actionButton(paste0("ack_", idx), "ACKNOWLEDGE", class = "ack-btn")
+    }
   )
 }

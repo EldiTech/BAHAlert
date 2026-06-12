@@ -13,6 +13,7 @@ flood      <- read.csv(file.path(data_dir, "quezon_city_flood_cleaned.csv"),    
 landslide  <- read.csv(file.path(data_dir, "quezon_city_landslide_cleaned.csv"),  stringsAsFactors = FALSE)
 population <- read.csv(file.path(data_dir, "quezon_city_population_cleaned.csv"), stringsAsFactors = FALSE)
 earthquake <- read.csv(file.path(data_dir, "earthquakes_phivolcs_clean.csv"),     stringsAsFactors = FALSE)
+stormsurge <- read.csv(file.path(data_dir, "quezon_stormsurge_cleaned.csv"),      stringsAsFactors = FALSE)
 
 rescale_0_100 <- function(x) {
   rng <- range(x, na.rm = TRUE)
@@ -155,7 +156,17 @@ eq_local <- earthquake %>%
   mutate(hazard_type = "Earthquake") %>%
   rename(group = mag_bin)
 
-multi_hazard <- bind_rows(flood_agg, land_agg, eq_local)
+surge_agg <- stormsurge %>%
+  mutate(
+    advisory_weight = as.numeric(substr(storm_surge_advisory, 4, 4)) * 0.25,
+    surge_score     = rescale_0_100(hazard_class * advisory_weight)
+  ) %>%
+  group_by(storm_surge_advisory) %>%
+  summarise(avg_score = mean(surge_score), .groups = "drop") %>%
+  mutate(hazard_type = "Storm Surge") %>%
+  rename(group = storm_surge_advisory)
+
+multi_hazard <- bind_rows(flood_agg, land_agg, eq_local, surge_agg)
 
 fig3 <- ggplot(multi_hazard, aes(x = group, y = avg_score, fill = hazard_type)) +
   geom_col(width = 0.6, position = "dodge") +
@@ -163,17 +174,18 @@ fig3 <- ggplot(multi_hazard, aes(x = group, y = avg_score, fill = hazard_type)) 
             position = position_dodge(width = 0.6),
             vjust = -0.4, size = 3, color = "#333333") +
   scale_fill_manual(
-    values = c("Flood" = "#48cae4", "Landslide" = "#f4a261", "Earthquake" = "#e63946")
+    values = c("Flood" = "#48cae4", "Landslide" = "#f4a261",
+               "Earthquake" = "#e63946", "Storm Surge" = "#9b59b6")
   ) +
   scale_y_continuous(limits = c(0, 115), expand = c(0, 0)) +
   facet_wrap(~ hazard_type, scales = "free_x") +
   labs(
-    title    = "Figure 4.3 — Risk Score Comparison Across Three Hazard Types",
-    subtitle = "Quezon City — Flood, Landslide, and Earthquake Hazard Data",
+    title    = "Figure 4.3 — Risk Score Comparison Across Four Hazard Types",
+    subtitle = "Quezon City & Quezon Province — Flood, Landslide, Earthquake, and Storm Surge Hazard Data",
     x        = NULL,
     y        = "Average Risk Score (0–100)",
     fill     = "Hazard Type",
-    caption  = "Sources: quezon_city_flood_cleaned.csv, quezon_city_landslide_cleaned.csv, earthquakes_phivolcs_clean.csv"
+    caption  = "Sources: quezon_city_flood_cleaned.csv, quezon_city_landslide_cleaned.csv, earthquakes_phivolcs_clean.csv, quezon_stormsurge_cleaned.csv"
   ) +
   theme_minimal(base_size = 12) +
   theme(

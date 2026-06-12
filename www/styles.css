@@ -203,6 +203,13 @@ table#priority_table.stripe tbody tr.odd td { background:rgba(255,255,255,0.012)
   border-color:#48cae4 !important; color:#48cae4 !important;
   background:rgba(72,202,228,0.05) !important; box-shadow:none !important;
 }
+.alert-card-acked { opacity:0.45; }
+.alert-card-acked:hover { transform:none; box-shadow:none; }
+.ack-done-tag {
+  font-family:'Syne',sans-serif; font-size:9px; font-weight:700; letter-spacing:2px;
+  color:#2dc653; border:1px solid rgba(45,198,83,0.4); border-radius:4px;
+  padding:6px 14px; white-space:nowrap; flex-shrink:0;
+}
 
 /* === RISK ANALYSIS TAB === */
 .risk-chart-card {

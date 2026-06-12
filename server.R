@@ -79,12 +79,14 @@ server <- function(input, output, session) {
   # ---- Heatmap ----
   output$metro_map <- renderLeaflet({
     leaflet() %>%
-      setView(lng = 120.9842, lat = 14.5995, zoom = 12) %>%
+      # covers QC barangays AND the southern flood hazard zones (~14.37°N)
+      fitBounds(lng1 = 120.95, lat1 = 14.33, lng2 = 121.16, lat2 = 14.79) %>%
       add_dark_tiles() %>%
-      addCircleMarkers(
-        lng = hmap_lon, lat = hmap_lat, radius = 9,
+      addRectangles(
+        lng1 = flood_raw$bbox_minlon, lat1 = flood_raw$bbox_minlat,
+        lng2 = flood_raw$bbox_maxlon, lat2 = flood_raw$bbox_maxlat,
         color = hmap_col, fillColor = hmap_col,
-        fillOpacity = 0.72, weight = 2, opacity = 0.9,
+        fillOpacity = 0.10, weight = 2, opacity = 0.85,
         popup = popup_html(paste0(
           "<b style='color:#48cae4;'>", hmap_names, "</b><br>",
           "Risk Score: <b style='color:", hmap_col, ";'>", round(hmap_risk, 1), "</b>"
@@ -100,10 +102,11 @@ server <- function(input, output, session) {
         )),
         group = "Earthquake Zones"
       ) %>%
-      addCircleMarkers(
-        lng = land_lon, lat = land_lat, radius = land_rad,
+      addRectangles(
+        lng1 = land_raw$bbox_minlon, lat1 = land_raw$bbox_minlat,
+        lng2 = land_raw$bbox_maxlon, lat2 = land_raw$bbox_maxlat,
         color = land_col, fillColor = land_col,
-        fillOpacity = 0.5, weight = 2, opacity = 0.85,
+        fillOpacity = 0.10, weight = 2, opacity = 0.85,
         popup = popup_html(paste0(
           "<b style='color:", land_col, ";'>Landslide — ",
           land_raw$hazard_description, " Hazard</b><br>",
@@ -120,10 +123,11 @@ server <- function(input, output, session) {
         )),
         group = "Population Density"
       ) %>%
-      addCircleMarkers(
-        lng = surge_lon, lat = surge_lat, radius = surge_rad,
+      addRectangles(
+        lng1 = surge_raw$bbox_minlon, lat1 = surge_raw$bbox_minlat,
+        lng2 = surge_raw$bbox_maxlon, lat2 = surge_raw$bbox_maxlat,
         color = surge_col, fillColor = surge_col,
-        fillOpacity = 0.45, weight = 2, opacity = 0.85,
+        fillOpacity = 0.10, weight = 2, opacity = 0.85,
         popup = popup_html(paste0(
           "<b style='color:", surge_col, ";'>", surge_raw$storm_surge_advisory,
           " — ", surge_raw$hazard_level, " Hazard</b><br>",
@@ -177,12 +181,12 @@ server <- function(input, output, session) {
     if (layer_shown$toggle_surge) {
       leafletProxy("metro_map") %>%
         showGroup("Storm Surge") %>%
-        flyTo(lng = 122.60, lat = 13.19, zoom = 11)
+        flyToBounds(lng1 = 122.49, lat1 = 13.13, lng2 = 122.72, lat2 = 13.28)
       shinyjs::addClass(id = "toggle_surge", class = "pill-active")
     } else {
       leafletProxy("metro_map") %>%
         hideGroup("Storm Surge") %>%
-        flyTo(lng = 120.9842, lat = 14.5995, zoom = 12)
+        flyToBounds(lng1 = 120.95, lat1 = 14.33, lng2 = 121.16, lat2 = 14.79)
       shinyjs::removeClass(id = "toggle_surge", class = "pill-active")
     }
   })
@@ -266,14 +270,28 @@ server <- function(input, output, session) {
     })
   }
 
+  # ---- Alert acknowledgement ----
+  acked_alerts <- reactiveVal(integer(0))
+
+  for (i in seq_along(alerts)) {
+    local({
+      idx <- i
+      observeEvent(input[[paste0("ack_", idx)]], {
+        acked_alerts(union(acked_alerts(), idx))
+      }, ignoreInit = TRUE)
+    })
+  }
+
   output$alert_cards <- renderUI({
-    f        <- alert_filter()
-    filtered <- if (f == "ALL") alerts else Filter(function(a) a$sev == f, alerts)
-    if (length(filtered) == 0) {
+    f    <- alert_filter()
+    idxs <- if (f == "ALL") seq_along(alerts)
+            else which(vapply(alerts, function(a) a$sev == f, logical(1)))
+    if (length(idxs) == 0) {
       div(style = "text-align:center;padding:60px 0;color:#2e3d50;font-family:'IBM Plex Mono',monospace;font-size:12px;letter-spacing:2px;",
           "NO ALERTS MATCHING SELECTED FILTER")
     } else {
-      do.call(tagList, lapply(seq_along(filtered), function(i) make_alert_card(filtered[[i]], i)))
+      do.call(tagList, lapply(idxs, function(i)
+        make_alert_card(alerts[[i]], i, acked = i %in% acked_alerts())))
     }
   })
 
@@ -535,6 +553,37 @@ server <- function(input, output, session) {
                 selected = "-- Select Barangay --",
                 width    = "55%")
   })
+
+  # ---- Evacuation route on the map ----
+  observeEvent(input$route_bgy, {
+    proxy <- leafletProxy("evac_map") %>% clearGroup("Route")
+    route <- if (!is.null(input$route_bgy)) evac_routes[[input$route_bgy]] else NULL
+    if (!is.null(route) && !is.na(route$origin_lat)) {
+      proxy %>%
+        addCircleMarkers(
+          lng = route$origin_lon, lat = route$origin_lat, radius = 8,
+          color = "#48cae4", fillColor = "#48cae4",
+          fillOpacity = 0.9, weight = 2,
+          label = paste0("FROM: ", route$origin),
+          group = "Route"
+        ) %>%
+        addPolylines(
+          lng = c(route$origin_lon, route$dest_lon),
+          lat = c(route$origin_lat, route$dest_lat),
+          color = "#48cae4", weight = 3, opacity = 0.9, dashArray = "8,6",
+          label = paste0(route$origin, " → ", route$dest, " (", route$time, " min)"),
+          group = "Route"
+        ) %>%
+        flyToBounds(
+          lng1 = min(route$origin_lon, route$dest_lon) - 0.012,
+          lat1 = min(route$origin_lat, route$dest_lat) - 0.012,
+          lng2 = max(route$origin_lon, route$dest_lon) + 0.012,
+          lat2 = max(route$origin_lat, route$dest_lat) + 0.012
+        )
+    } else {
+      proxy %>% flyTo(lng = 121.0437, lat = 14.6760, zoom = 12)
+    }
+  }, ignoreInit = TRUE)
 
   # ---- Evacuation route card ----
   output$route_card <- renderUI({
