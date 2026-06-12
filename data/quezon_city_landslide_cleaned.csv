@@ -1,0 +1,4 @@
+region,area_filter,hazard_type,hazard_class,hazard_description,geometry_type,centroid_lon_approx,centroid_lat_approx,bbox_minlon,bbox_minlat,bbox_maxlon,bbox_maxlat
+Metro Manila,Quezon City,Landslide Hazard,1,Low,MultiPolygon,121.024997,14.362752,121.015912,14.351861,121.040688,14.371727
+Metro Manila,Quezon City,Landslide Hazard,2,Medium,MultiPolygon,121.031709,14.411430,120.966877,14.352133,121.102883,14.633985
+Metro Manila,Quezon City,Landslide Hazard,3,High,MultiPolygon,121.014306,14.582328,120.910702,14.354970,121.133416,14.699163

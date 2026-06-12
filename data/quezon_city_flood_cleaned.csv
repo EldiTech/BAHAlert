@@ -1,0 +1,10 @@
+region,area_filter,return_period,return_period_years,flood_depth_class,flood_depth_description,geometry_type,centroid_lon_approx,centroid_lat_approx,bbox_minlon,bbox_minlat,bbox_maxlon,bbox_maxlat
+Metro Manila,Quezon City,5yr,5,1,Low (0.1-0.5m),MultiPolygon,121.028207,14.374366,121.006667,14.353893,121.056338,14.379139
+Metro Manila,Quezon City,5yr,5,2,Medium (0.5-1.5m),MultiPolygon,121.024756,14.375339,121.006665,14.353918,121.056061,14.380897
+Metro Manila,Quezon City,5yr,5,3,High (>1.5m),MultiPolygon,121.021940,14.378462,121.006597,14.353935,121.049126,14.387016
+Metro Manila,Quezon City,25yr,25,1,Low (0.1-0.5m),MultiPolygon,121.025718,14.373306,121.006754,14.353839,121.056062,14.378710
+Metro Manila,Quezon City,25yr,25,2,Medium (0.5-1.5m),MultiPolygon,121.025688,14.374344,121.006666,14.353979,121.056153,14.379840
+Metro Manila,Quezon City,25yr,25,3,High (>1.5m),MultiPolygon,121.022604,14.377948,121.006597,14.353918,121.042728,14.387016
+Metro Manila,Quezon City,100yr,100,1,Low (0.1-0.5m),MultiPolygon,121.015070,14.356442,121.007234,14.352371,121.025453,14.359746
+Metro Manila,Quezon City,100yr,100,2,Medium (0.5-1.5m),MultiPolygon,121.016782,14.357794,121.006893,14.351791,121.026637,14.361686
+Metro Manila,Quezon City,100yr,100,3,High (>1.5m),MultiPolygon,121.024378,14.360751,121.006891,14.351801,121.049471,14.368632
