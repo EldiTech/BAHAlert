@@ -10,3 +10,14 @@ Thumbs.db
 
 # deployment
 rsconnect/
+
+# R environment secrets (preventative)
+.Renviron
+.env
+.env.local
+
+# runtime logs
+output/*.log
+
+# local Claude Code config
+.claude/settings.local.json

@@ -1,13 +1,13 @@
 region,province,storm_surge_advisory,surge_height_category,hazard_class,hazard_level,hazard_description,geometry_type,centroid_lon_approx,centroid_lat_approx,bbox_minlon,bbox_minlat,bbox_maxlon,bbox_maxlat
-Quezon Province,Quezon,SSA1,up to 2m,1,Low,Low hazard (0.2m < depth < 0.5m),MultiPolygon,122.631303,13.192802,122.539164,13.162402,122.698841,13.221397
-Quezon Province,Quezon,SSA1,up to 2m,2,Medium,Medium hazard (0.5m < depth < 1.5m),MultiPolygon,122.605158,13.170244,122.564739,13.161996,122.631698,13.182933
-Quezon Province,Quezon,SSA1,up to 2m,3,High,High hazard (depth > 1.5m),MultiPolygon,122.601802,13.197486,122.503946,13.161970,122.701607,13.245381
-Quezon Province,Quezon,SSA2,up to 3m,1,Low,Low hazard (0.2m < depth < 0.5m),MultiPolygon,122.618328,13.200225,122.512542,13.163899,122.702438,13.239429
-Quezon Province,Quezon,SSA2,up to 3m,2,Medium,Medium hazard (0.5m < depth < 1.5m),MultiPolygon,122.604795,13.174875,122.550319,13.162402,122.644327,13.198537
-Quezon Province,Quezon,SSA2,up to 3m,3,High,High hazard (depth > 1.5m),MultiPolygon,122.605040,13.167204,122.576898,13.161970,122.624556,13.173897
-Quezon Province,Quezon,SSA3,up to 4m,1,Low,Low hazard (0.2m < depth < 0.5m),MultiPolygon,122.625119,13.212880,122.504219,13.162267,122.702713,13.256386
-Quezon Province,Quezon,SSA3,up to 4m,2,Medium,Medium hazard (0.5m < depth < 1.5m),MultiPolygon,122.610697,13.180833,122.547621,13.163083,122.655615,13.201517
-Quezon Province,Quezon,SSA3,up to 4m,3,High,High hazard (depth > 1.5m),MultiPolygon,122.599169,13.165255,122.581976,13.161970,122.624556,13.172851
-Quezon Province,Quezon,SSA4,more than 4m,1,Low,Low hazard (0.2m < depth < 0.5m),MultiPolygon,122.626487,13.210969,122.504497,13.163354,122.702437,13.247561
-Quezon Province,Quezon,SSA4,more than 4m,2,Medium,Medium hazard (0.5m < depth < 1.5m),MultiPolygon,122.618003,13.193843,122.538331,13.162811,122.693307,13.220491
-Quezon Province,Quezon,SSA4,more than 4m,3,High,High hazard (depth > 1.5m),MultiPolygon,122.601569,13.164799,122.584381,13.161970,122.612603,13.168755
+Metro Manila,Manila Bay Coast,SSA1,up to 2m,1,Low,Low hazard (0.2m < depth < 0.5m),MultiPolygon,120.855000,14.432000,120.800000,14.395000,120.905000,14.465000
+Metro Manila,Manila Bay Coast,SSA1,up to 2m,2,Medium,Medium hazard (0.5m < depth < 1.5m),MultiPolygon,120.847000,14.420000,120.815000,14.398000,120.880000,14.440000
+Metro Manila,Manila Bay Coast,SSA1,up to 2m,3,High,High hazard (depth > 1.5m),MultiPolygon,120.843000,14.430000,120.790000,14.390000,120.900000,14.468000
+Metro Manila,Manila Bay Coast,SSA2,up to 3m,1,Low,Low hazard (0.2m < depth < 0.5m),MultiPolygon,120.852000,14.435000,120.785000,14.392000,120.912000,14.472000
+Metro Manila,Manila Bay Coast,SSA2,up to 3m,2,Medium,Medium hazard (0.5m < depth < 1.5m),MultiPolygon,120.848000,14.422000,120.808000,14.396000,120.882000,14.442000
+Metro Manila,Manila Bay Coast,SSA2,up to 3m,3,High,High hazard (depth > 1.5m),MultiPolygon,120.842000,14.418000,120.830000,14.396000,120.862000,14.436000
+Metro Manila,Manila Bay Coast,SSA3,up to 4m,1,Low,Low hazard (0.2m < depth < 0.5m),MultiPolygon,120.853000,14.438000,120.783000,14.390000,120.913000,14.480000
+Metro Manila,Manila Bay Coast,SSA3,up to 4m,2,Medium,Medium hazard (0.5m < depth < 1.5m),MultiPolygon,120.849000,14.424000,120.805000,14.394000,120.885000,14.448000
+Metro Manila,Manila Bay Coast,SSA3,up to 4m,3,High,High hazard (depth > 1.5m),MultiPolygon,120.843000,14.418000,120.832000,14.396000,120.863000,14.436000
+Metro Manila,Manila Bay Coast,SSA4,more than 4m,1,Low,Low hazard (0.2m < depth < 0.5m),MultiPolygon,120.854000,14.436000,120.782000,14.391000,120.912000,14.475000
+Metro Manila,Manila Bay Coast,SSA4,more than 4m,2,Medium,Medium hazard (0.5m < depth < 1.5m),MultiPolygon,120.852000,14.431000,120.798000,14.396000,120.893000,14.462000
+Metro Manila,Manila Bay Coast,SSA4,more than 4m,3,High,High hazard (depth > 1.5m),MultiPolygon,120.844000,14.416000,120.834000,14.396000,120.856000,14.430000

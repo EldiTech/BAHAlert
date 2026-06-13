@@ -26,16 +26,16 @@ label_risk <- function(score) {
 }
 
 # Figure 4.1
+# Same formula as the dashboard (data_prep.R) so report and app numbers agree
 flood_summary <- flood %>%
   mutate(
-    depth_score   = rescale_0_100(flood_depth_class),
     period_weight = case_when(
       return_period_years == 5   ~ 0.5,
       return_period_years == 25  ~ 0.75,
       return_period_years == 100 ~ 1.0,
       TRUE ~ 0.5
     ),
-    flood_risk_score = rescale_0_100(depth_score * period_weight),
+    flood_risk_score = round(rescale_0_100(flood_depth_class * period_weight), 1),
     risk_level = label_risk(flood_risk_score),
     label = paste0(flood_depth_description, "\n(", return_period_years, "-yr)")
   ) %>%
@@ -132,9 +132,20 @@ fig2 <- ggplot(pop_vuln, aes(x = pop_score, y = vuln_score)) +
 ggsave(file.path(output_dir, "figure_4_2.png"), plot = fig2, width = 10, height = 7, dpi = 150)
 
 # Figure 4.3
+# NOTE: rescale_0_100 must run across ALL rows/groups before any grouped
+# summarise — applied to a single group (or a scalar) it degenerates to 50.
 flood_agg <- flood %>%
+  mutate(
+    period_weight = case_when(
+      return_period_years == 5   ~ 0.5,
+      return_period_years == 25  ~ 0.75,
+      return_period_years == 100 ~ 1.0,
+      TRUE ~ 0.5
+    ),
+    flood_risk_score = rescale_0_100(flood_depth_class * period_weight)
+  ) %>%
   group_by(return_period_years) %>%
-  summarise(avg_score = mean(rescale_0_100(flood_depth_class)), .groups = "drop") %>%
+  summarise(avg_score = mean(flood_risk_score), .groups = "drop") %>%
   mutate(hazard_type = "Flood",
          group = paste0(return_period_years, "-yr Return Period"))
 
@@ -152,8 +163,10 @@ eq_local <- earthquake %>%
                        breaks = c(0, 2, 4, 8),
                        labels = c("Minor (<2)", "Light (2–4)", "Moderate–Strong (4+)"))) %>%
   group_by(mag_bin) %>%
-  summarise(avg_score = rescale_0_100(mean(magnitude)), .groups = "drop") %>%
-  mutate(hazard_type = "Earthquake") %>%
+  summarise(avg_mag = mean(magnitude), .groups = "drop") %>%
+  mutate(avg_score   = rescale_0_100(avg_mag),
+         hazard_type = "Earthquake") %>%
+  select(-avg_mag) %>%
   rename(group = mag_bin)
 
 surge_agg <- stormsurge %>%

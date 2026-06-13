@@ -2,43 +2,54 @@ ui <- dashboardPage(
   skin = "black",
 
   dashboardHeader(
-    title = tags$span(
-      HTML("&#9730;&nbsp;BAHAALERT PH"),
-      style = "color:#e63946;font-weight:800;font-family:'Syne',sans-serif;letter-spacing:2px;font-size:15px;"
+    title = tags$div(
+      class = "live-brand",
+      tags$span(class = "live-brand-mark", "BA"),
+      tags$span(
+        class = "live-brand-copy",
+        tags$span(class = "live-brand-name", "BAHAALERT"),
+        tags$span(class = "live-brand-sub", "PH COMMAND")
+      )
     ),
     titleWidth = 240,
     tags$li(
-      class = "dropdown",
-      style = "padding:10px 12px;display:flex;align-items:center;",
+      class = "dropdown live-nav-shell",
       tags$div(
-        style = "display:flex;align-items:center;gap:8px;",
-        tags$span("CITY:", style = "color:#3a4a5c;font-size:10px;font-family:'Syne',sans-serif;letter-spacing:2px;"),
-        tags$select(
-          id = "city_select",
-          style = "background:#0d1427;border:1px solid #1e2d4a;color:#48cae4;padding:5px 10px;font-family:'Syne',sans-serif;font-size:12px;border-radius:4px;cursor:pointer;outline:none;",
-          tags$option("Quezon City", selected = "selected"),
-          tags$option("Metro Manila (soon)", disabled = "disabled"),
-          tags$option("Cebu (soon)",         disabled = "disabled"),
-          tags$option("Davao (soon)",        disabled = "disabled")
+        class = "live-nav-panel",
+        tags$div(
+          class = "live-nav-unit live-nav-health-unit",
+          tags$span(class = "live-nav-eyebrow", "Feed Status"),
+          uiOutput("live_nav_health", inline = TRUE)
+        ),
+        tags$div(
+          class = "live-nav-unit live-nav-city-unit",
+          tags$span(class = "live-nav-eyebrow", "City"),
+          tags$select(
+            id = "city_select",
+            class = "live-city-select",
+            disabled = "disabled",
+            title = "Only Quezon City data is available in this prototype.",
+            tags$option("Quezon City", selected = "selected"),
+            tags$option("Metro Manila", disabled = "disabled"),
+            tags$option("Cebu",         disabled = "disabled"),
+            tags$option("Davao",        disabled = "disabled")
+          )
+        ),
+        tags$div(
+          class = "live-nav-unit live-nav-clock-unit",
+          tags$span(id = "live_badge", class = "live-pulse-label",
+            tags$span(class = "live-pulse-dot"),
+            "LIVE"
+          ),
+          tags$span(id = "live_clock", class = "live-clock-value", "00:00:00"),
+          tags$span(id = "live_date", class = "live-date-value", "SYNCING")
+        ),
+        actionButton(
+          "declare_emergency",
+          tagList(icon("exclamation-triangle"), tags$span("Declare Emergency")),
+          class = "emergency-nav-btn"
         )
       )
-    ),
-    tags$li(
-      class = "dropdown",
-      style = "padding:10px 20px;display:flex;align-items:center;",
-      tags$div(
-        style = "display:flex;align-items:center;gap:14px;",
-        tags$span(id = "live_badge", HTML("&#9679;&nbsp;LIVE"),
-          style = "color:#e63946;font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:bold;letter-spacing:2px;"),
-        tags$span(id = "live_clock", "00:00:00",
-          style = "color:#48cae4;font-family:'IBM Plex Mono',monospace;font-size:14px;letter-spacing:2px;min-width:75px;")
-      )
-    ),
-    tags$li(
-      class = "dropdown",
-      style = "padding:6px 16px;display:flex;align-items:center;",
-      actionButton("declare_emergency", HTML("&#9888;&nbsp;DECLARE EMERGENCY"),
-                   class = "emergency-nav-btn")
     )
   ),
 
@@ -47,9 +58,10 @@ ui <- dashboardPage(
     sidebarMenu(
       id = "active_tab",
       menuItem("Overview",      tabName = "overview",   icon = icon("tachometer-alt")),
+      menuItem("Live Monitor",  tabName = "live",       icon = icon("satellite-dish")),
       menuItem("Heatmap",       tabName = "heatmap",    icon = icon("map")),
       menuItem("Flood Monitor", tabName = "flood",      icon = icon("tint")),
-      menuItem("Alerts",        tabName = "alerts",     icon = icon("bell")),
+      menuItemOutput("alerts_menu"),
       menuItem("Risk Analysis", tabName = "risk",       icon = icon("chart-line")),
       menuItem("Evacuation",    tabName = "evacuation", icon = icon("running"))
     )
@@ -63,6 +75,7 @@ ui <- dashboardPage(
       tags$link(rel = "preconnect", href = "https://fonts.gstatic.com"),
       tags$link(rel = "stylesheet",
         href = "https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=IBM+Plex+Mono:wght@400;700&display=swap"),
+      tags$link(rel = "icon", type = "image/x-icon", href = "favicon.ico"),
       tags$link(rel = "stylesheet", href = "styles.css"),
       tags$script(src = "clock.js")
     ),
@@ -76,13 +89,13 @@ ui <- dashboardPage(
         div(class = "risk-chart-card", style = "padding-bottom:16px;",
           div(class = "chart-sub-label",
               "Priority Barangays — Composite Risk Index (Flood Proximity × Vulnerability)"),
-          DT::dataTableOutput("priority_table")
+          DT::DTOutput("priority_table")
         )
       ),
 
       # ---- HEATMAP ----
       tabItem(tabName = "heatmap",
-        div(class = "section-label", "DISASTER HEATMAP — METRO MANILA"),
+        div(class = "section-label", "DISASTER HEATMAP — QUEZON CITY"),
         div(class = "layer-toggles",
           actionButton("toggle_flood", "Flood Risk",         class = "pill-btn pill-active"),
           actionButton("toggle_quake", "Earthquake Zones",   class = "pill-btn"),
@@ -90,7 +103,8 @@ ui <- dashboardPage(
           actionButton("toggle_pop",   "Population Density", class = "pill-btn"),
           actionButton("toggle_surge", "Storm Surge",        class = "pill-btn")
         ),
-        leafletOutput("metro_map", width = "100%", height = "520px")
+        leafletOutput("metro_map", width = "100%", height = "520px"),
+        uiOutput("layer_info_panel")
       ),
 
       # ---- FLOOD MONITOR ----
@@ -98,22 +112,40 @@ ui <- dashboardPage(
         div(class = "section-label", "FLOOD-PRONE AREA MONITOR"),
         div(class = "filter-row",
           fluidRow(
-            column(4,
+            column(3,
               selectInput("flood_search", "Barangay",
-                          choices  = c("All Barangays" = "", sort(top_vuln$barangay)),
+                          choices  = c("All Barangays" = "", sort(unique(flood_df$Barangay))),
                           selected = "",
                           width    = "100%")
+            ),
+            column(3,
+              selectInput("district_filter", "District",
+                          choices  = c("All Districts" = "", sort(unique(flood_df$District))),
+                          selected = "", width = "100%")
             ),
             column(3,
               selectInput("risk_filter", "Risk Level",
                           choices  = c("All" = "All", "Critical" = "Critical",
                                        "Warning" = "Warning", "Normal" = "Normal"),
                           selected = "All", width = "100%")
+            ),
+            column(3,
+              div(class = "filter-action-wrap",
+                actionButton("clear_flood_filters", "Clear Filters", class = "pill-btn clear-filter-btn")
+              )
             )
           )
         ),
-        DT::dataTableOutput("flood_table")
+        uiOutput("flood_bgy_detail"),
+        div(class = "risk-chart-card",
+          div(class = "chart-sub-label", "River Water Level Trend: Past 7 Days"),
+          plotlyOutput("river_trend", height = "260px")
+        ),
+        DT::DTOutput("flood_table")
       ),
+
+      # ---- LIVE MONITOR ----
+      tabItem(tabName = "live", live_monitor_ui()),
 
       # ---- ALERTS ----
       tabItem(tabName = "alerts",
@@ -133,23 +165,23 @@ ui <- dashboardPage(
         fluidRow(
           column(7,
             div(class = "risk-chart-card",
-              div(class = "chart-sub-label", "Flood Risk Score by District"),
+              div(class = "chart-sub-label", "Flood Risk Score by Scenario (Return Period × Depth)"),
               plotlyOutput("risk_bar", height = "260px")
             ),
             div(class = "risk-chart-card",
-              div(class = "chart-sub-label", "River Water Level Trend: Past 7 Days"),
-              plotlyOutput("river_trend", height = "260px")
-            ),
-            div(class = "risk-chart-card",
               div(class = "chart-sub-label", "Storm Surge Hazard by Advisory Level — Quezon Province"),
+              div(class = "chart-note", "Quezon Province coastal storm surge advisories - not Quezon City flood data."),
               plotlyOutput("surge_bar", height = "260px")
             )
           ),
           column(5,
-            HTML(gauge_html),
+            uiOutput("city_risk_gauge"),
             div(class = "risk-chart-card",
-              div(class = "chart-sub-label", "Predicted Risk: Next 48 Hours"),
-              DT::dataTableOutput("forecast_table")
+              div(style = "display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;",
+                div(class = "chart-sub-label", style = "margin-bottom:0;", "Predicted Risk: Next 48 Hours"),
+                actionButton("goto_evacuation", "Open Evacuation", class = "pill-btn")
+              ),
+              DT::DTOutput("forecast_table")
             )
           )
         )
@@ -194,8 +226,16 @@ ui <- dashboardPage(
             ),
             div(class = "risk-chart-card",
               div(class = "chart-sub-label", "RECOMMENDED EVACUATION ROUTES"),
-              div(class = "filter-row", style = "margin-bottom:10px;",
-                uiOutput("route_bgy_select")
+              div(class = "route-controls",
+                selectInput("route_bgy", label = NULL,
+                  choices  = c("-- Select Barangay --",
+                               "Commonwealth","Batasan Hills","Payatas","Holy Spirit",
+                               "Pasong Tamo","Bagong Silangan","Tandang Sora","Sauyo",
+                               "Matandang Balara","Culiat","Novaliches","Fairview"),
+                  selected = "-- Select Barangay --",
+                  width    = "100%"),
+                actionButton("locate_me", HTML("&#x1F4CD;&nbsp;Use My Location"),
+                             class = "pill-btn locate-btn")
               ),
               uiOutput("route_card")
             )
@@ -236,7 +276,7 @@ ui <- dashboardPage(
       tags$span(class = "status-sep", "|"),
       tags$span("SOURCE: PAGASA / PhilGIS"),
       tags$span(class = "status-sep", "|"),
-      tags$span(tags$span(class = "status-dot"), tags$span(class = "status-ok", "SYSTEM OPERATIONAL"))
+      uiOutput("system_status", inline = TRUE)
     )
   )
 )

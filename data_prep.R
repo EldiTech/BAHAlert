@@ -10,6 +10,7 @@ if (!file.exists(eq_file)) {
   stop("Missing ", eq_file, " — generate it with: Rscript scripts/prep_earthquakes.R")
 }
 eq_top <- read.csv(eq_file, stringsAsFactors = FALSE)
+app_started_at <- Sys.time()
 
 # ── Helpers ─────────────────────────────────────────────────
 rescale_0_100 <- function(x) {
@@ -17,7 +18,18 @@ rescale_0_100 <- function(x) {
   if (diff(rng) == 0) return(rep(50, length(x)))
   100 * (x - rng[1]) / diff(rng)
 }
-risk_color <- function(score) ifelse(score > 70, "#e63946", ifelse(score > 40, "#f4a261", "#2dc653"))
+# Severity convention used everywhere: critical >= 70, moderate >= 40, low < 40
+risk_color <- function(score) ifelse(score >= 70, "#e63946", ifelse(score >= 40, "#f4a261", "#2dc653"))
+
+geo_distance_km <- function(lat1, lon1, lat2, lon2) {
+  radius_km <- 6371
+  to_rad <- pi / 180
+  dlat <- (lat2 - lat1) * to_rad
+  dlon <- (lon2 - lon1) * to_rad
+  a <- sin(dlat / 2)^2 +
+    cos(lat1 * to_rad) * cos(lat2 * to_rad) * sin(dlon / 2)^2
+  2 * radius_km * atan2(sqrt(a), sqrt(1 - a))
+}
 
 # Dark-themed wrapper for all leaflet marker popups (vectorized over content)
 popup_html <- function(content, padding = "8px 12px", min_width = NULL) {
@@ -40,8 +52,8 @@ flood_raw$flood_risk_score <- round(
 hmap_risk  <- flood_raw$flood_risk_score
 hmap_names <- flood_raw$flood_depth_description
 hmap_col   <- risk_color(hmap_risk)
-n_critical <- sum(hmap_risk > 70)
-n_moderate <- sum(hmap_risk > 40 & hmap_risk <= 70)
+n_critical <- sum(hmap_risk >= 70)
+n_moderate <- sum(hmap_risk >= 40 & hmap_risk < 70)
 
 # ── Landslide heatmap zones (3 bbox rectangles: Low/Medium/High class) ─
 land_col <- c("#2dc653", "#f4a261", "#e63946")[land_raw$hazard_class]
@@ -50,6 +62,9 @@ land_col <- c("#2dc653", "#f4a261", "#e63946")[land_raw$hazard_class]
 eq_lat <- eq_top$latitude
 eq_lon <- eq_top$longitude
 eq_mag <- eq_top$magnitude
+eq_datetime <- if ("datetime" %in% names(eq_top)) eq_top$datetime else rep("Unavailable", nrow(eq_top))
+eq_depth <- if ("depth_km" %in% names(eq_top)) suppressWarnings(as.numeric(eq_top$depth_km)) else rep(NA_real_, nrow(eq_top))
+eq_depth_label <- ifelse(is.na(eq_depth), "Unavailable", paste0(round(eq_depth, 1), " km"))
 
 # ── Population: vulnerability scores ────────────────────────
 pop_raw$total_both_sexes <- suppressWarnings(as.numeric(pop_raw$total_both_sexes))
@@ -88,10 +103,10 @@ pop_map <- merge(pop_clean[, c("barangay","total_both_sexes","vuln_score")],
                  bgy_coords, by = "barangay")
 pop_map <- pop_map[order(pop_map$vuln_score, decreasing = TRUE), ]
 
-pop_lat  <- pop_map$lat
-pop_lon  <- pop_map$lon
-pop_dens <- pop_map$total_both_sexes
-pop_rad  <- 5 + 14 * (pop_dens - min(pop_dens)) / (max(pop_dens) - min(pop_dens))
+pop_lat   <- pop_map$lat
+pop_lon   <- pop_map$lon
+pop_total <- pop_map$total_both_sexes
+pop_rad   <- 5 + 0.14 * rescale_0_100(pop_total)
 
 # ── Composite risk index: flood proximity × vulnerability ───
 # Hazard exposure proxy: distance from each mapped barangay centroid to the
@@ -119,20 +134,30 @@ priority_df <- data.frame(
 
 # ── Flood Monitor table (real barangay names from population) ─
 top_vuln <- head(pop_clean[order(pop_clean$vuln_score, decreasing = TRUE), ], 20)
+flood_bgys <- unique(c(top_vuln$barangay, priority_df$Barangay))
+n_flood_rows <- length(flood_bgys)
 
 set.seed(42)
-f_wl   <- round(c(runif(7, 2.6, 4.5), runif(8, 1.0, 2.5), runif(5, 0.3, 0.99)), 2)
+critical_rows <- min(7, n_flood_rows)
+warning_rows <- min(8, max(n_flood_rows - critical_rows, 0))
+normal_rows <- max(n_flood_rows - critical_rows - warning_rows, 0)
+f_wl <- round(c(
+  runif(critical_rows, 2.6, 4.5),
+  runif(warning_rows, 1.0, 2.5),
+  runif(normal_rows, 0.3, 0.99)
+), 2)
 f_risk <- ifelse(f_wl > 2.5, "Critical", ifelse(f_wl >= 1.0, "Warning", "Normal"))
 f_district <- sample(c("District I","District II","District III","District IV",
-                        "District V","District VI"), 20, replace = TRUE)
+                        "District V","District VI"), n_flood_rows, replace = TRUE)
 f_trend   <- sample(c("↑ Rising","↓ Falling","→ Stable"), 20, replace = TRUE)
+f_trend <- rep(f_trend, length.out = n_flood_rows)
 f_stat    <- ifelse(f_risk == "Critical", "EVACUATE", ifelse(f_risk == "Warning", "ALERT", "CLEAR"))
-f_mins    <- sample(5:240, 20, replace = TRUE)
-f_ref     <- as.POSIXct("2026-05-24 14:00:00")
+f_mins    <- sample(5:240, n_flood_rows, replace = TRUE)
+f_ref     <- app_started_at
 f_time    <- format(f_ref - f_mins * 60, "%H:%M")
 
 flood_df <- data.frame(
-  Barangay         = top_vuln$barangay,
+  Barangay         = flood_bgys,
   District         = f_district,
   "Water Level (m)"= f_wl,
   "Risk Level"     = f_risk,
@@ -143,23 +168,23 @@ flood_df <- data.frame(
   check.names      = FALSE
 )
 
-# ── Risk Analysis: scores by hazard type ─────────────────────
-districts   <- c("5-yr Flood\n(Low)","5-yr Flood\n(Med)","5-yr Flood\n(High)",
-                 "25-yr Flood\n(Low)","25-yr Flood\n(Med)","25-yr Flood\n(High)",
-                 "100-yr Flood\n(Low)","100-yr Flood\n(High)")
-risk_scores <- flood_raw$flood_risk_score[1:8]
-city_risk   <- round(mean(risk_scores), 0)
-bar_colors  <- risk_color(risk_scores)
+# ── Risk Analysis: scores by flood scenario ─────────────────
+# Labels derived from the data (all rows, CSV-order-proof): return period × depth class
+scenario_lbls <- paste0(flood_raw$return_period_years, "-yr Flood\n(",
+                        sub(" .*", "", flood_raw$flood_depth_description), ")")
+risk_scores   <- flood_raw$flood_risk_score
+city_risk     <- round(mean(risk_scores), 0)
+bar_colors    <- risk_color(risk_scores)
 
 # ── River levels (mock — no sensor data in CSVs) ────────────
 set.seed(42)
-river_days <- seq(as.Date("2026-05-18"), as.Date("2026-05-24"), by = "day")
+river_days <- seq(as.Date(app_started_at) - 6, as.Date(app_started_at), by = "day")
 river_lbl  <- format(river_days, "%b %d")
 mar_levels <- round(rnorm(7, mean = 14.0, sd = 2.5), 2)
 pas_levels <- round(rnorm(7, mean = 2.2,  sd = 0.6), 2)
 pam_levels <- round(rnorm(7, mean = 7.5,  sd = 1.5), 2)
 
-# ── Storm surge: Quezon Province coastal advisories ─────────
+# ── Storm surge: Manila Bay coastal advisories ─────────
 # 12 zones: advisories SSA1–SSA4 (surge up to 2m → 4m+) × hazard class 1–3.
 # Score mirrors the flood logic: hazard depth class weighted by advisory level.
 surge_raw$advisory_num     <- as.numeric(substr(surge_raw$storm_surge_advisory, 4, 4))
@@ -193,12 +218,12 @@ fc_windows <- c("0–6 hrs","6–12 hrs","12–18 hrs","18–24 hrs",
 # Risk trajectory: escalate to peak at 12–18 hrs then de-escalate
 fc_risk_scores <- c(
   flood_scenarios$flood_risk_score[3],   # moderate onset
-  flood_scenarios$flood_risk_score[1],   # peak — 100-yr high
+  flood_scenarios$flood_risk_score[1],   # peak — worst scenario (100-yr high)
   flood_scenarios$flood_risk_score[1],   # sustained peak
   flood_scenarios$flood_risk_score[2],   # slight drop
-  flood_scenarios$flood_risk_score[4],   # 25-yr high
-  flood_scenarios$flood_risk_score[5],   # 25-yr medium
-  flood_scenarios$flood_risk_score[6],   # 5-yr high
+  flood_scenarios$flood_risk_score[4],   # easing
+  flood_scenarios$flood_risk_score[5],   # easing further
+  flood_scenarios$flood_risk_score[6],   # low
   flood_scenarios$flood_risk_score[7]    # receding
 )
 
@@ -234,9 +259,13 @@ forecast_df <- data.frame(
 # - KPI alert references real computed counts
 
 high_land    <- land_raw[land_raw$hazard_class == 3, ]
+low5_flood   <- flood_raw[flood_raw$return_period_years == 5 & flood_raw$flood_depth_class == 1, ]
 surge_peak   <- surge_raw[surge_raw$storm_surge_advisory == "SSA4" & surge_raw$hazard_class == 3, ]
 top3_bgys    <- paste(head(top_vuln$barangay, 3), collapse = ", ")
 vuln_total   <- format(sum(pop_clean$vuln_pop, na.rm = TRUE), big.mark = ",")
+mock_alert_time <- function(minutes_before) {
+  paste0("Today, ", format(app_started_at - minutes_before * 60, "%H:%M"))
+}
 
 alerts <- list(
   list(
@@ -250,7 +279,7 @@ alerts <- list(
       "Immediate pre-emptive evacuation advised for low-lying barangays."
     ),
     area  = "Quezon City — Southern Corridor",
-    time  = "Today, 14:32"
+    time  = mock_alert_time(8)
   ),
   list(
     sev   = "CRITICAL",
@@ -262,7 +291,7 @@ alerts <- list(
       "Priority evacuation assistance required."
     ),
     area  = paste0(head(top_vuln$barangay, 1), ", Quezon City"),
-    time  = "Today, 13:58"
+    time  = mock_alert_time(42)
   ),
   list(
     sev   = "WARNING",
@@ -275,7 +304,7 @@ alerts <- list(
       "Affected barangays: ", top3_bgys, ". Monitor water levels closely."
     ),
     area  = "Quezon City — Northern Corridor",
-    time  = "Today, 13:15"
+    time  = mock_alert_time(85)
   ),
   list(
     sev   = "WARNING",
@@ -289,7 +318,7 @@ alerts <- list(
       "Hillside communities within this bbox are advised to evacuate during heavy rainfall."
     ),
     area  = "Quezon City — Hillside Zones",
-    time  = "Today, 12:40"
+    time  = mock_alert_time(120)
   ),
   list(
     sev   = "WARNING",
@@ -303,7 +332,7 @@ alerts <- list(
       "Coastal communities advised to move inland ahead of landfall."
     ),
     area  = "Quezon Province — Coastal Zones",
-    time  = "Today, 12:05"
+    time  = mock_alert_time(155)
   ),
   list(
     sev   = "INFO",
@@ -314,20 +343,20 @@ alerts <- list(
       "Evacuation priority list has been updated. Top barangays: ", top3_bgys, "."
     ),
     area  = "Quezon City — All Districts",
-    time  = "Today, 11:55"
+    time  = mock_alert_time(165)
   ),
   list(
     sev   = "INFO",
     title = "5-Year Flood Scenario: Low Depth Zones Mapped",
     desc  = paste0(
       "Routine mapping confirms 5-year return period low-depth flood zones (0.1–0.5m) ",
-      "across QC's eastern boundary (bbox lon ", round(flood_raw$bbox_minlon[1], 3),
-      "–", round(flood_raw$bbox_maxlon[1], 3), "). ",
-      "Risk score: ", round(flood_raw$flood_risk_score[1], 1), "/100. ",
+      "across QC's eastern boundary (bbox lon ", round(low5_flood$bbox_minlon, 3),
+      "–", round(low5_flood$bbox_maxlon, 3), "). ",
+      "Risk score: ", round(low5_flood$flood_risk_score, 1), "/100. ",
       "No immediate evacuation required. Continue monitoring."
     ),
     area  = "Quezon City — Eastern Boundary",
-    time  = "Today, 10:30"
+    time  = mock_alert_time(250)
   )
 )
 
@@ -358,10 +387,26 @@ evac_centers  <- total_centers_open
 evac_capacity <- 100 - avg_occupancy
 
 # ── Evacuation routes ────────────────────────────────────────
-route_bgys     <- head(top_vuln$barangay, 10)
-route_dest_idx <- sample(1:6, 10, replace = TRUE)
+route_bgys     <- bgy_coords$barangay
+route_origin_idx <- match(route_bgys, bgy_coords$barangay)
+available_center_idx <- if (any(ec_status != "FULL")) which(ec_status != "FULL") else seq_along(ec_names)
+route_dest_idx <- vapply(seq_along(route_bgys), function(i) {
+  dist_to_centers <- geo_distance_km(
+    bgy_coords$lat[route_origin_idx[i]],
+    bgy_coords$lon[route_origin_idx[i]],
+    ec_lat[available_center_idx],
+    ec_lon[available_center_idx]
+  )
+  available_center_idx[which.min(dist_to_centers)]
+}, integer(1))
+route_dist_km <- geo_distance_km(
+  bgy_coords$lat[route_origin_idx],
+  bgy_coords$lon[route_origin_idx],
+  ec_lat[route_dest_idx],
+  ec_lon[route_dest_idx]
+)
 route_dest     <- ec_names[route_dest_idx]
-route_time     <- sample(5:30, 10, replace = TRUE)
+route_time     <- pmax(5, ceiling(route_dist_km / 18 * 60 + 4))
 route_desc_vec <- c(
   "Via Commonwealth Ave. → Batasan Rd. → School entrance",
   "Via Payatas Rd. → Litex Rd. → Commonwealth Ave.",
@@ -380,7 +425,7 @@ route_origin_idx <- match(route_bgys, bgy_coords$barangay)
 evac_routes <- setNames(
   lapply(seq_along(route_bgys), function(i)
     list(origin = route_bgys[i], dest = route_dest[i],
-         time = route_time[i], desc = route_desc_vec[i],
+         time = route_time[i], desc = route_desc_vec[((i - 1) %% length(route_desc_vec)) + 1],
          origin_lat = bgy_coords$lat[route_origin_idx[i]],
          origin_lon = bgy_coords$lon[route_origin_idx[i]],
          dest_lat   = ec_lat[route_dest_idx[i]],
@@ -389,7 +434,7 @@ evac_routes <- setNames(
 )
 
 # ── Map overlay HTML ─────────────────────────────────────────
-last_updated <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
+last_updated <- format(app_started_at, "%Y-%m-%d %H:%M:%S")
 
 info_html <- paste0(
   '<div style="background:#111827;border:1px solid #1e2d4a;border-radius:6px;',
@@ -397,13 +442,21 @@ info_html <- paste0(
   'color:#8899aa;min-width:150px;box-shadow:0 4px 20px rgba(0,0,0,0.5);">',
   '<div style="color:#48cae4;font-family:Syne,sans-serif;font-weight:700;',
   'letter-spacing:3px;font-size:9px;text-transform:uppercase;margin-bottom:10px;">',
-  'ZONE SUMMARY</div>',
-  '<div style="margin-bottom:5px;">Critical&nbsp;&nbsp;',
+  'LAYER SUMMARY</div>',
+  '<div style="margin-bottom:5px;">Flood critical&nbsp;&nbsp;',
   '<span style="color:#e63946;font-weight:bold;">', n_critical, '</span></div>',
-  '<div style="margin-bottom:5px;">Moderate&nbsp;&nbsp;',
+  '<div style="margin-bottom:5px;">Flood moderate&nbsp;&nbsp;',
   '<span style="color:#f4a261;font-weight:bold;">', n_moderate, '</span></div>',
-  '<div>Monitored&nbsp;&nbsp;',
+  '<div style="margin-bottom:5px;">Flood zones&nbsp;&nbsp;',
   '<span style="color:#48cae4;font-weight:bold;">', nrow(flood_raw), '</span></div>',
+  '<div style="margin-bottom:5px;">Earthquakes&nbsp;&nbsp;',
+  '<span style="color:#9b59b6;font-weight:bold;">', length(eq_mag), '</span></div>',
+  '<div style="margin-bottom:5px;">Landslide zones&nbsp;&nbsp;',
+  '<span style="color:#f4a261;font-weight:bold;">', nrow(land_raw), '</span></div>',
+  '<div style="margin-bottom:5px;">Population bgys&nbsp;&nbsp;',
+  '<span style="color:#f9c74f;font-weight:bold;">', nrow(pop_map), '</span></div>',
+  '<div>Storm surge zones&nbsp;&nbsp;',
+  '<span style="color:#e63946;font-weight:bold;">', nrow(surge_raw), '</span></div>',
   '</div>'
 )
 
@@ -413,16 +466,24 @@ legend_html <- paste0(
   'color:#8899aa;box-shadow:0 4px 20px rgba(0,0,0,0.5);">',
   '<div style="color:#48cae4;font-family:Syne,sans-serif;font-weight:700;',
   'letter-spacing:3px;font-size:9px;text-transform:uppercase;margin-bottom:10px;">',
-  'FLOOD RISK</div>',
+  'MAP LEGEND</div>',
   '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">',
   '<span style="display:inline-block;width:11px;height:11px;border-radius:50%;',
-  'background:#e63946;flex-shrink:0;"></span>Critical (&gt;70)</div>',
+  'background:#e63946;flex-shrink:0;"></span>Flood/Landslide/Surge high</div>',
   '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">',
   '<span style="display:inline-block;width:11px;height:11px;border-radius:50%;',
-  'background:#f4a261;flex-shrink:0;"></span>Moderate (40-70)</div>',
+  'background:#f4a261;flex-shrink:0;"></span>Flood/Landslide/Surge medium</div>',
   '<div style="display:flex;align-items:center;gap:8px;">',
   '<span style="display:inline-block;width:11px;height:11px;border-radius:50%;',
-  'background:#2dc653;flex-shrink:0;"></span>Low (&lt;40)</div>',
+  'background:#2dc653;flex-shrink:0;"></span>Flood/Landslide/Surge low</div>',
+  '<div style="border-top:1px solid #1e2d4a;margin:9px 0 8px;"></div>',
+  '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">',
+  '<span style="display:inline-block;width:11px;height:11px;border-radius:50%;',
+  'background:#9b59b6;flex-shrink:0;"></span>Earthquake magnitude marker</div>',
+  '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">',
+  '<span style="display:inline-block;width:11px;height:11px;border-radius:50%;',
+  'background:#f9c74f;flex-shrink:0;"></span>Population density circle</div>',
+  '<div style="color:#3a4a5c;margin-top:8px;max-width:210px;">Storm Surge shows Manila Bay coastal hazard zones.</div>',
   '</div>'
 )
 
@@ -452,9 +513,9 @@ gauge_html <- paste0(
 )
 
 # ── Alert card builder ───────────────────────────────────────
-# idx must be the alert's position in the master `alerts` list (stable across
-# severity filters) so ack button ids always refer to the same alert.
-make_alert_card <- function(alert, idx, acked = FALSE) {
+# alert_id must stay stable across filters so acknowledgements keep referring
+# to the same alert even when emergency alerts are inserted.
+make_alert_card <- function(alert, alert_id, acked = FALSE) {
   sev_lower <- tolower(alert$sev)
   div(class = paste0("alert-card alert-card-", sev_lower, if (acked) " alert-card-acked"),
     div(class = "alert-body",
@@ -471,7 +532,7 @@ make_alert_card <- function(alert, idx, acked = FALSE) {
     if (acked) {
       span(class = "ack-done-tag", HTML("&#10003;&nbsp;ACKNOWLEDGED"))
     } else {
-      actionButton(paste0("ack_", idx), "ACKNOWLEDGE", class = "ack-btn")
+      actionButton(paste0("ack_", alert_id), "ACKNOWLEDGE", class = "ack-btn")
     }
   )
 }
